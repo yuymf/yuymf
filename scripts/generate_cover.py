@@ -3,6 +3,8 @@
 
 from __future__ import annotations
 
+import argparse
+import os
 import random
 from pathlib import Path
 
@@ -11,7 +13,14 @@ from PIL import Image, ImageDraw, ImageFilter, ImageFont
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "assets" / "cover.png"
 FONT_DIR = ROOT / "assets" / "fonts"
-SYS_SANS = Path("/usr/share/fonts/truetype/macos")
+DEFAULT_SANS_DIR = Path("/usr/share/fonts/truetype/macos")
+SANS_FONT_NAMES = (
+    "Inter-Bold.ttf",
+    "Inter-SemiBold.ttf",
+    "Inter-Medium.ttf",
+    "JetBrainsMono-Bold.ttf",
+)
+SANS_DIR: Path | None = None
 
 SCALE = 2
 W, H = 1600 * SCALE, 520 * SCALE
@@ -35,7 +44,22 @@ PATH = (214, 186, 140)
 
 
 def sans(name: str, size: int) -> ImageFont.FreeTypeFont:
-    return ImageFont.truetype(str(SYS_SANS / name), size * SCALE)
+    return ImageFont.truetype(str(SANS_DIR / name), size * SCALE)
+
+
+def resolve_sans_dir(override: Path | None) -> Path:
+    if override is None:
+        env_dir = os.environ.get("YUYMF_SANS_FONT_DIR")
+        override = Path(env_dir) if env_dir else None
+    directory = override or DEFAULT_SANS_DIR
+    missing = [name for name in SANS_FONT_NAMES if not (directory / name).is_file()]
+    if missing:
+        raise SystemExit(
+            f"sans fonts not found in {directory}: {', '.join(missing)}. "
+            "Supply --font-dir or YUYMF_SANS_FONT_DIR with the four original TTF files; "
+            "substituting other fonts changes the generated cover."
+        )
+    return directory
 
 
 def serif(name: str, size: int) -> ImageFont.FreeTypeFont:
@@ -164,6 +188,17 @@ def slot(draw: ImageDraw.ImageDraw, x, y, color, glyph, label, glyph_f, label_f)
 
 
 def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--font-dir",
+        type=Path,
+        default=None,
+        help="directory holding the four sans TTF files (overrides YUYMF_SANS_FONT_DIR)",
+    )
+    args = parser.parse_args()
+    global SANS_DIR
+    SANS_DIR = resolve_sans_dir(args.font_dir)
+
     img = Image.new("RGBA", (W, H), (*DESK, 255))
     grid = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     gd = ImageDraw.Draw(grid)
