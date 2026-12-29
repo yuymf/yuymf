@@ -20,6 +20,12 @@ SANS_FONT_NAMES = (
     "Inter-Medium.ttf",
     "JetBrainsMono-Bold.ttf",
 )
+SANS_FONT_IDENTITY = {
+    "Inter-Bold.ttf": ("Inter", "bold"),
+    "Inter-SemiBold.ttf": ("Inter", "semibold"),
+    "Inter-Medium.ttf": ("Inter", "medium"),
+    "JetBrainsMono-Bold.ttf": ("JetBrains Mono", "bold"),
+}
 SANS_DIR: Path | None = None
 
 SCALE = 2
@@ -47,6 +53,31 @@ def sans(name: str, size: int) -> ImageFont.FreeTypeFont:
     return ImageFont.truetype(str(SANS_DIR / name), size * SCALE)
 
 
+def _normalize_style(style: str) -> str:
+    return "".join(ch for ch in style.lower() if ch.isalnum())
+
+
+def verify_sans_identity(directory: Path) -> None:
+    mismatches = []
+    for name in SANS_FONT_NAMES:
+        expected_family, expected_style = SANS_FONT_IDENTITY[name]
+        try:
+            family, style = ImageFont.truetype(str(directory / name), 16).getname()
+        except Exception as exc:
+            mismatches.append(f"{name}: unreadable ({type(exc).__name__}: {exc})")
+            continue
+        if (family.strip().lower() != expected_family.lower()
+                or _normalize_style(style) != _normalize_style(expected_style)):
+            mismatches.append(
+                f"{name}: expected {expected_family} {expected_style}, got {family} {style}"
+            )
+    if mismatches:
+        raise SystemExit(
+            f"sans font identity check failed in {directory}: {'; '.join(mismatches)}. "
+            "Supply the four original TTF files; substituting other fonts changes the generated cover."
+        )
+
+
 def resolve_sans_dir(override: Path | None) -> Path:
     if override is None:
         env_dir = os.environ.get("YUYMF_SANS_FONT_DIR")
@@ -59,6 +90,7 @@ def resolve_sans_dir(override: Path | None) -> Path:
             "Supply --font-dir or YUYMF_SANS_FONT_DIR with the four original TTF files; "
             "substituting other fonts changes the generated cover."
         )
+    verify_sans_identity(directory)
     return directory
 
 
